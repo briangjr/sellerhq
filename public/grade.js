@@ -1,0 +1,114 @@
+const tiers=['raw','8','9','10'],labels=['Raw','PSA 8','PSA 9','PSA 10']
+function gradeMath(p,buy,fee,grading,ship,sell,band){
+ const rate=1-fee/100, all=grading+ship,round=v=>Math.round(v*100)/100
+ const raw=p[0]>0?round(p[0]*rate-sell):null
+ const items=p.map((v,i)=>{
+ const proceeds=v>0?round(v*rate-sell-(i?all:0)):null
+ return {proceeds,profit:proceeds===null||buy===null?null:round(proceeds-buy),delta:proceeds===null||raw===null?null:round(proceeds-raw)}
+ })
+ const threshold=raw===null?null:Math.ceil((raw+sell+all)*100/rate)/100
+ const lower=tiers.indexOf(band)
+ let verdict='Review needed',reason='Complete the photo assessment and enter supported raw and graded prices.'
+ if(band==='below8'){verdict='Hold off on grading';reason='Condition may fall below the modeled grades. Check lower-grade sales first.'}
+ else if(band==='uncertain'){verdict='Inspect again';reason='There is not enough visual evidence for a dependable downside scenario.'}
+ else if(lower>0&&items.every(x=>x.delta!==null)){
+ const conservative=items[Math.min(lower,2)]
+ if(conservative.delta<=0||conservative.profit!==null&&conservative.profit<=0){
+ verdict='Hold off on grading';reason='At '+labels[Math.min(lower,2)]+', grading would not beat selling raw or would leave a loss on your investment.'
+ }else if(buy===null){verdict='Check purchase cost';reason='Grading may beat selling raw, but actual profit needs your purchase cost.'}
+ else if(items.slice(1).some(x=>x.delta<=0||x.profit<=0)){verdict='Grade-sensitive';reason='A lower grade could erase the upside. Review the downside before submitting.'}
+ else {verdict='Consider grading';reason='All three modeled grades show a profit and beat selling raw. A lower grade, upcharge or missed defect could still change this.'}
+ }
+ return {items,threshold,verdict,reason}
+}
+let activeReview
+function gradeOpen(i=-1){
+ const r=data[i],id=r?(r.photo?titleOf(r):[r.name,r.note.split(' · ')[0]].join(' ')):''
+ const state=activeReview={pics:[],inspection:null,found:[],busy:false}
+ const cash=(id,name,value='',ph='0.00')=>'<label>'+name+'<input type="number" min="0" max="99999999" step=".01" inputmode="decimal" id="'+id+'" value="'+value+'" placeholder="'+ph+'"></label>'
+ modal('Grade review','<div id="grade"><div class="progress">SellerHQ &nbsp; / &nbsp; Pre-submission analysis</div>'+
+ '<section><h3>Card identity</h3><label>Year, player, set, #, parallel and print run<textarea id="identity" maxlength="300" placeholder="2021 Panini Prizm Cade Cunningham #282 Silver">'+esc(id)+'</textarea></label><small>Check the exact variation before searching. Review one card at a time.</small><label class="line"><input style="width:auto" id="confirmed" type="checkbox"> I verified the card number and variation</label></section>'+
+ '<section><h3>Condition review</h3><p>Use straight-on photos with all four edges visible. Add a low-angle view to reveal scratches or a close-up of a questionable corner.</p><div class="pair">'+['Front','Back','Detail A · optional','Detail B · optional'].map((l,j)=>'<label class="photo"><span id="img'+j+'"><em>+</em></span>'+l+'<input type="file" accept="image/*" onchange="gradePhoto(this,'+j+')"></label>').join('')+'</div><label>Your observations<textarea id="remarks" maxlength="1500" rows="3" placeholder="I see a hairline scratch near the bottom right under angled light. The white mark is on the sleeve."></textarea></label><small>Images and comments stay in this review until you run AI. Closing clears the review.</small>'+
+ '<details open><summary>Private AI access</summary><input type="password" id="reviewPass" autocomplete="off" placeholder="Your review code, never an API key"><small>AI requires the configured Netlify function. Inspection sends photos, identity and notes to OpenAI. Market search sends only the identity to OpenAI for web search. API usage is billed.</small></details>'+
+ '<button class="primary full" id="inspectBtn">Analyze front and back</button><p role="status" id="inspectMsg"></p><div id="report"></div><small>Independent photo screen using <a target="_blank" rel="noreferrer" href="https://www.psacard.com/gradingstandards">PSA grading standards</a>. No official grade or authentication.</small></section>'+
+ '<section><h3>Market evidence</h3><p>Search for the identical raw card and PSA 8, 9 and 10. Confirm the grade, edition, price and sale date against each source.</p><button class="primary full" id="marketBtn">Find recent sales & listings</button><p role="status" id="marketMsg"></p><div id="evidence"></div><details open><summary>Check eBay directly</summary><div id="ebLinks"></div></details><p>Median of checked sales takes priority. Enter your own sold prices for missing grades. Asking prices are for reference only.</p><div class="prices">'+labels.map((l,j)=>cash('price'+j,l,'','USD')).join('')+'</div><small id="used"></small></section>'+
+ '<section><h3>Costs per card</h3><div class="pair">'+cash('basis','Purchase cost ($)',r&&!r.unknown?r.cost/100:'','Unknown')+cash('grading','PSA fee ($)','','Required')+cash('roundtrip','PSA shipping & insurance ($)','','Required')+cash('fee','Selling fee (%)','','Required')+cash('selling','Sale postage + fixed fees ($)','','Required')+'</div><small>Use 0 where applicable. Check <a target="_blank" rel="noreferrer" href="https://www.psacard.com/services/grading-pricing">PSA service prices</a> for the insured value. Use your actual selling fee and shipping allocation.</small></section>'+
+ '<section class="result" aria-live="polite" id="decision"></section><section><h3>Sale outcomes</h3><div id="outcomes"></div><small>Net is after selling costs and, for graded cards, PSA and shipping. Profit also subtracts purchase cost. Extra vs raw compares the two selling options. Same sale costs assumed across grades. Before tax, no grade probabilities.</small></section><button class="full" id="downloadReview">Save review summary</button></div>')
+ if(r?.photo)getPhoto(r.photo).then(url=>{if(activeReview===state&&$('#img0')&&!state.pics[0]&&url)setReviewPhoto(0,url)}).catch(()=>{})
+ $('#inspectBtn').onclick=()=>askGrade('inspect')
+ $('#marketBtn').onclick=()=>askGrade('market')
+ $('#identity').oninput=()=>{clearInspection();clearMarket();$('#confirmed').checked=false;updateLinks()}
+ $('#confirmed').onchange=()=>{if(!$('#confirmed').checked)clearMarket();gradeUpdate()}
+ $('#remarks').oninput=clearInspection
+ $('#grade').oninput=gradeUpdate
+ $('#downloadReview').onclick=()=>{
+ let summary={card:$('#identity').value,notes:$('#remarks').value,inspection:state.inspection,market:state.found,used:checkedComps(),inputs:Object.fromEntries([...document.querySelectorAll('#grade input[type=number]')].map(e=>[e.id,e.value])),decision:$('#decision').innerText,outcomes:$('#outcomes').innerText,asOf:date(0)}
+ downloadFile('Grade-review-'+date(0)+'.json',URL.createObjectURL(new Blob([JSON.stringify(summary,null,2)],{type:'application/json'})))}
+ dlg.addEventListener('close',()=>{if(activeReview===state){activeReview=null;dlg.replaceChildren()}},{once:true})
+ updateLinks();gradeUpdate()
+}
+function clearInspection(){activeReview.inspection=null;$('#report').innerHTML='';$('#inspectMsg').textContent='';gradeUpdate()}
+function clearMarket(){activeReview.found=[];$('#evidence').innerHTML='';$('#marketMsg').textContent='';tiers.forEach((_,j)=>$('#price'+j).value='');gradeUpdate()}
+function setReviewPhoto(j,url){activeReview.pics[j]=url;let img=new Image;img.src=url;img.alt='Review image';$('#img'+j).replaceChildren(img);clearInspection()}
+async function gradePhoto(input,j){
+ let file=input.files[0],s=activeReview;if(!file)return;clearInspection();delete s.pics[j];$('#img'+j).textContent='Loading…';s.loading=(s.loading||0)+1
+ let url=URL.createObjectURL(file)
+ try{let img=new Image;img.src=url;await img.decode();if(activeReview!==s)return
+ let pic;for(let size of [2100,1750,1400,1100,850]){pic=draw(img,0,0,img.width,img.height,size).toDataURL('image/jpeg',.9);if(pic.length<970000)break}
+ if(!pic.startsWith('data:image/jpeg;'))throw Error()
+ setReviewPhoto(j,pic)
+ }catch{if(activeReview===s){$('#img'+j).textContent='Try again';alert('Choose a readable JPG or PNG.')}}finally{s.loading--;URL.revokeObjectURL(url)}
+}
+function updateLinks(){
+ const name=$('#identity').value.trim()
+ $('#ebLinks').innerHTML=name?['sold','active'].map(mode=>'<div class="find">'+labels.map((l,i)=>{let q=name+(i?' "PSA '+tiers[i]+'" -BGS -SGC':' -PSA -BGS -SGC -CGC');return '<a target="_blank" rel="noreferrer" href="'+(mode==='sold'?sold(q):'https://www.ebay.com/sch/i.html?_nkw='+encodeURIComponent(q))+'">'+l+' '+mode+'</a>'}).join('')+'</div>').join(''):'<small>Enter the card identity first.</small>'
+}
+function checkedComps(){return [...document.querySelectorAll('#evidence input:checked')].map(el=>activeReview.found[+el.value])}
+function gradeUpdate(){
+ if(!$('#grade')||!activeReview)return
+ const val=k=>{let el=$('#'+k);return el.value!==''&&el.checkValidity()?Number(el.value):null}
+ const prices=tiers.map((t,i)=>{
+ let arr=checkedComps().filter(x=>x.grade===t).map(x=>x.usd).sort((a,b)=>a-b),n=arr.length
+ $('#price'+i).disabled=!!n
+ return n?(arr[Math.floor(n/2)]+arr[Math.floor((n-1)/2)])/2:val('price'+i)
+ })
+ const usd=n=>n==null?'—':money(Math.round(n*100)),basis=val('basis'),cost=['fee','grading','roundtrip','selling'].map(val)
+ $('#used').textContent='Prices used · '+prices.map((v,i)=>labels[i]+' '+usd(v)).join('  /  ')
+ if(cost.includes(null)||cost[0]>=100){$('#decision').innerHTML='<h3>Enter your costs</h3><p>Complete four required costs. Selling fee must be under 100%.</p>';$('#outcomes').textContent='Waiting for costs.';return}
+ const result=gradeMath(prices,basis,...cost,activeReview.inspection?.band)
+ const okay=$('#confirmed').checked
+ $('#decision').innerHTML='<h3>'+(okay?result.verdict:'Verify the exact card')+'</h3><p>'+esc(okay?result.reason:'Confirm the card number and variation before relying on these figures.')+'</p><small>Graded price to match selling raw · '+usd(result.threshold)+'</small>'
+ $('#outcomes').innerHTML='<table><thead><tr><th>Grade</th><th>Net</th><th>Profit</th><th>Extra vs raw</th></tr></thead><tbody>'+result.items.map((x,i)=>'<tr><th>'+labels[i]+'</th><td>'+usd(x.proceeds)+'</td><td>'+usd(x.profit)+'</td><td class="'+(x.delta>0?'good':x.delta<0?'bad':'')+'">'+(i?usd(x.delta):'—')+'</td></tr>').join('')+'</tbody></table>'
+}
+async function askGrade(mode){
+ const s=activeReview,market=mode==='market',msg=$('#'+mode+'Msg'),card=$('#identity').value.trim(),code=$('#reviewPass').value
+ const warn=t=>{msg.textContent=t;msg.className='alert'}
+ if(!card)return warn('Add the card identity first.')
+ if(market&&!$('#confirmed').checked)return warn('Verify the exact identity above before market research.')
+ if(s.loading)return warn('Wait for the photos to finish loading.')
+ if(!market&&(!s.pics[0]||!s.pics[1]))return warn('Add both the front and back.')
+ if(!code)return warn('Enter your private review code above. Manual research and calculations work without AI.')
+ if(s.busy)return
+ if(!market)clearInspection()
+ const root=$('#grade'),fields=[...root.querySelectorAll('button,input,textarea')];s.busy=true
+ fields.forEach(e=>e.disabled=true)
+ msg.className='';msg.textContent=market?'Searching public sources for exact matches…':'Examining both sides and your observations…'
+ try{
+ const res=await fetch('/.netlify/functions/grade',{method:'POST',headers:{'Content-Type':'application/json','X-Review-Code':code},body:JSON.stringify({mode,card,...market?{}:{photos:s.pics.filter(Boolean),notes:$('#remarks').value}})})
+ if(s!==activeReview||root!==$('#grade'))return
+ if(res.status===404||res.headers.get('Content-Type')?.includes('html'))throw Error('AI requires deployment with Netlify Functions. See the setup guide.')
+ const x=await res.json()
+ if(!res.ok)throw Error(x.error||'Unable to complete this review.')
+ if(market){
+ s.found=x.matches;msg.textContent=x.matches.length?'Check the sources. Only sales you select are used.':'No qualifying evidence found. Try the direct searches below.'
+ $('#evidence').innerHTML=tiers.map((t,j)=>{
+ const rows=s.found.map((a,i)=>({...a,i})).filter(a=>a.grade===t).sort((a,b)=>b.date.localeCompare(a.date))
+ return '<details open><summary>'+labels[j]+' · '+rows.length+' sources</summary>'+rows.map(a=>'<div class="evidence">'+(a.kind==='sold'?'<input type="checkbox" aria-label="Use confirmed sale" value="'+a.i+'" onchange="gradeUpdate()">':'<span></span>')+'<span><b>'+money(Math.round(a.usd*100))+' · '+(a.kind==='sold'?'Reported sale':'Asking only')+'</b> · '+esc(a.date)+'<p><a href="'+esc(a.url)+'" target="_blank" rel="noreferrer">'+esc(a.title)+'</a></p><small>'+esc(a.match)+'</small></span></div>').join('')+'</details>'
+ }).join('')
+ }else{
+ s.inspection=x;msg.textContent='Photo review complete · Check the findings before deciding.'
+ const para=(k,v)=>'<p><b>'+k+'</b> · '+esc(v)+'</p>'
+ $('#report').innerHTML=para('Identity',x.identity)+para('Your notes',x.ownerNotes)+['front','back'].map(side=>'<details open><summary>'+side.toUpperCase()+'</summary>'+['corners','edges','centering','surface','print'].map(k=>para(k[0].toUpperCase()+k.slice(1),x[side][k])).join('')+'</details>').join('')+para('Limits',x.limitations)+para('Next photo',x.retake)+para('Condition screen',x.assessment)+para('Downside scenario',x.band==='below8'?'Below 8':x.band)
+ }
+ }catch(e){warn(e.message)}finally{s.busy=false;fields.forEach(e=>e.disabled=false);if(activeReview===s)gradeUpdate()}
+}

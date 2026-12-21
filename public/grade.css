@@ -1,0 +1,33 @@
+.scanbar .gradeBtn{background:#fff;color:#123558;box-shadow:inset 0 0 0 1px #cfdce6}
+dialog:has(#grade){width:min(760px,96vw);background:#f4f7fa;padding:22px;max-height:94dvh}
+#grade{color:#132d46;font-size:15px;overflow-wrap:anywhere}
+#grade section{margin:14px 0;background:white;padding:17px;border:1px solid #dbe4ed;border-radius:15px}
+#grade h3{font-size:17px;margin:0 0 12px;letter-spacing:-.35px}
+#grade p,#grade small{font-size:14px;line-height:1.48;display:block;margin:7px 0}
+#grade input,#grade textarea{width:100%;font-size:16px;background:#fafcfe}
+#grade .pair{align-items:start}
+#grade button{white-space:normal}
+#grade .full{width:100%;padding:14px;margin-top:9px}
+#grade .photo{position:relative;display:grid;place-items:center;overflow:hidden;cursor:pointer;margin:0;min-height:98px;text-align:center;border:1px dashed #92aabf;background:#f0f6fb;border-radius:12px;gap:4px;padding:9px;color:#214967;font-weight:600}
+#grade .photo img{max-width:100%;height:138px;object-fit:contain}
+#grade .photo input{opacity:0;position:absolute;inset:0;height:100%;cursor:pointer}
+#grade .photo:focus-within{outline:2px solid #227da3}
+#grade .photo em{font-size:24px;font-style:normal}
+#grade .result{background:linear-gradient(135deg,#102f51,#0b2038);border:none;color:white;padding:20px}
+#grade .result p,#grade .result small{color:#c7d9eb}
+#grade .result h3{font-size:23px;color:#8be7cf}
+#grade .prices{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+#grade .prices input{padding:10px 5px}
+#grade table{font-size:14px;text-align:right;width:100%;border-collapse:collapse}
+#grade td,#grade th{padding:11px 3px;border-bottom:1px solid #e2e8ef}
+#grade th:first-child{text-align:left}
+#grade a{color:#115884;text-decoration:underline;text-underline-offset:3px}
+#grade summary{font-weight:600}
+#grade .evidence{display:grid;grid-template-columns:auto 1fr;gap:10px;align-items:start;border-top:1px solid #e1e9ef;padding-top:12px}
+#grade .evidence input{width:19px;height:19px;accent-color:#137866}
+#grade .alert{color:#99431c}
+#grade .find{display:flex;gap:9px;flex-wrap:wrap;margin:10px 0}
+#grade .find a{font-size:14px;padding:6px 10px;border:1px solid #e0e6eb;border-radius:8px}
+#grade .progress{font-size:13px;font-weight:600;letter-spacing:.6px;text-transform:uppercase;color:#51718e;margin-top:15px}
+#grade details{padding:6px 0}
+@media(max-width:650px){dialog:has(#grade){width:100%;max-width:100%;padding:15px 12px calc(22px + env(safe-area-inset-bottom))}#grade section{padding:13px}#grade .prices{grid-template-columns:1fr 1fr}#grade table{font-size:13px}#grade .photo img{height:105px}#grade .pair{gap:7px}.scanbar button{padding-inline:5px}}
