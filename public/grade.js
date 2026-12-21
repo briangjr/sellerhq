@@ -44,7 +44,7 @@ function gradeOpen(i=-1){
  $('#downloadReview').onclick=()=>{
  let summary={card:$('#identity').value,notes:$('#remarks').value,inspection:state.inspection,market:state.found,used:checkedComps(),inputs:Object.fromEntries([...document.querySelectorAll('#grade input[type=number]')].map(e=>[e.id,e.value])),decision:$('#decision').innerText,outcomes:$('#outcomes').innerText,asOf:date(0)}
  downloadFile('Grade-review-'+date(0)+'.json',URL.createObjectURL(new Blob([JSON.stringify(summary,null,2)],{type:'application/json'})))}
- dlg.addEventListener('close',()=>{if(activeReview===state){activeReview=null;dlg.replaceChildren()}},{once:true})
+ dlg.addEventListener('close',()=>{if(activeReview===state){activeReview=null;if(!dlg.open)dlg.replaceChildren()}},{once:true})
  updateLinks();gradeUpdate()
 }
 function clearInspection(){activeReview.inspection=null;$('#report').innerHTML='';$('#inspectMsg').textContent='';gradeUpdate()}

@@ -1,7 +1,7 @@
 const cam='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 9V4h5m8 0h5v5m0 6v5h-5m-8 0H3v-5"/><circle cx="12" cy="12" r="5"/></svg>'
 let batch=[],at=0,source,worker,session=0,reviewing=false
 function scanButton(){
-$('.title').insertAdjacentHTML('afterend','<div class="scanbar"><button onclick="scanStart()">'+cam+' Scan cards</button><button class="gradeBtn" onclick="gradeOpen()">Grade review</button></div>')
+$(page===0?'.grid':'.title').insertAdjacentHTML('afterend','<div class="scanbar"><button onclick="scanStart()">'+cam+' Scan cards</button><button class="gradeBtn" onclick="gradeOpen()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 3h14v18H5zM9 11l2 2 5-5M9 17h6"/></svg>Grade review</button><button onclick="shipQueue()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M2 6h12v11H8M4 17H2V6M14 9h5l3 4v4h-2M16 17h-2"/><circle cx="6" cy="17" r="2"/><circle cx="18" cy="17" r="2"/></svg>To ship ('+data.filter(r=>r.type===1&&r.status==='To ship').length+')</button></div>')
 }
 function newEntry(){modal('Add to SellerHQ','<button class="primary" onclick="scanStart()">'+cam+' Scan cards</button><button onclick="edit(-1,2)">Add a card manually</button><button onclick="edit(-1,1)">Record a sale</button><button onclick="edit(-1,3)">Record an expense</button>')}
 function dbPhoto(fn){return new Promise((resolve,reject)=>{let req=indexedDB.open('sellerImages',1);req.onupgradeneeded=()=>req.result.createObjectStore('photos');req.onerror=()=>reject(req.error);req.onsuccess=()=>{let db=req.result,tx=db.transaction('photos','readwrite'),op=fn(tx.objectStore('photos'));tx.oncomplete=()=>{db.close();resolve(op.result)};tx.onabort=()=>reject(tx.error)}})}
@@ -38,7 +38,7 @@ let colors=hist.slice(0,12),top=Math.max(...colors)
 return {tone:top>a.length*.018?'Red Orange Gold Lime Green Teal Cyan Blue Blue Purple Violet Pink'.split(' ')[colors.indexOf(top)]:'',sig:hist.map(n=>4*n/a.length).concat(lum.map((n,j)=>n/(count[j]||1)))}
 }
 async function readCards(){
-let token=++session
+if(batch.length)return;let token=++session
 batch=cells.flatMap((bounds,i)=>{if(document.querySelectorAll('.sheet button')[i].classList.contains('skip'))return []
 let c=draw(source,...bounds,1400);return [{...features(c),url:c.toDataURL('image/jpeg',.91),name:'',year:'',set:'',parallel:'',no:'',price:'',cost:'',status:'Reading text…',raw:'',include:true}]})
 source=null;at=0;review()
@@ -93,7 +93,7 @@ modal('Collection','<div class="scanned">'+(pic?'<img alt="Card" src="'+pic+'">'
 }
 function downloadFile(file,url){let a=document.createElement('a');a.href=url;a.download=file;a.click()}
 async function listing(i){
-let r=data[i],title=(r.photo?titleOf(r):r.name+' '+r.note.split(' · ')[0]).slice(0,80),img=r.photo?await getPhoto(r.photo):null
+let r=data[i],title=(r.photo?titleOf(r):r.name+' '+r.note.split(' · ')[0]).trim().slice(0,80).trimEnd(),img=r.photo?await getPhoto(r.photo):null
 modal('eBay draft','<p class="muted">US sports trading card single · Review before listing. Nothing posts automatically.</p><label>Title<input id="listingTitle" maxlength="80" value="'+esc(title)+'"></label><label>Price ($)<input id="asking" type="number" min=".01" step=".01" value="'+(r.amount?r.amount/100:'')+'"></label><label>Description<textarea id="desc" rows="3">'+esc(title)+'\nPlease review the photos for condition.</textarea></label><div class="pair"><button onclick="copyText(this,\'listingTitle\')">Copy title</button><button onclick="copyText(this,\'desc\')">Copy description</button></div>'+(img?'<a class="eb" download="SellerHQ-card.jpg" href="'+img+'">Save card photo</a>':'')+'<a class="eb" target="_blank" rel="noreferrer" href="https://www.ebay.com/sl/sell">Start listing on eBay</a><details><summary>Seller Hub draft upload</summary><p class="muted">Download the draft CSV, upload it under Listings in Seller Hub Reports, then attach photos and check condition, price and shipping on eBay.</p><button id="draft">Download draft CSV</button><a class="eb" target="_blank" rel="noreferrer" href="https://www.ebay.com/sh/reports/uploads">Open Seller Hub uploads</a></details><button onclick="openItem('+i+')">Back to collection</button>')
 $('#draft').onclick=()=>{
 let t=$('#listingTitle').value.trim(),price=$('#asking');if(!t||!price.checkValidity())return alert('Check title and price.')
