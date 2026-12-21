@@ -1,0 +1,6 @@
+.netlify/
+.env*
+node_modules/
+.DS_Store
+SellerHQ-*.json
+*.csv

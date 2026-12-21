@@ -1,0 +1,18 @@
+[build]
+  publish = "public"
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "no-referrer"
+    X-Robots-Tag = "noindex, nofollow"
+    X-Frame-Options = "DENY"
+
+[[headers]]
+  for = "/ocr/tesseract-core-lstm.wasm"
+  [headers.values]
+    Content-Type = "application/wasm"
+
+[functions]
+  directory = "netlify/functions"
