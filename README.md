@@ -1,7 +1,8 @@
 # SellerHQ
+Start with [EBAY.md](EBAY.md) to link an eBay seller account. The sun or moon button switches themes. Dark is the default. Use To ship to filter your local sales.
 **Grade review preview** — Start with [SETUP.md](SETUP.md) for the optional AI function, evidence review and private test deployment. The scanner and ledger still work without API keys.
 
-Personal card inventory, scanning, expense ledger and eBay listing preparation. This is a standalone copy of SellerHQ v0.2. It includes the scanner's English language model and WebAssembly files. The original ledger needs no build step or API keys.
+Personal card inventory, scanning, expense ledger and eBay listing preparation. This is a SellerHQ v0.4 project. It includes the scanner's English language model and WebAssembly files. The original ledger needs no build step or API keys.
 
 ## Deploy from GitHub
 
@@ -17,7 +18,7 @@ On the original device and browser, open the original app, switch to Personal, a
 
 The static app has no login or cloud database. Configure visitor access controls in Netlify before using it as a private app. A private GitHub repository and noindex headers do not restrict access to a live deployment. Each browser stores its own records and images. Anyone with access to that browser profile may see them. Clearing site data can erase records. Back up regularly. Never place secrets, customer data or exports in the repository.
 
-The scanner uses local OCR with manual review. eBay research opens sold searches and publishing requires completing a draft on eBay. No live seller credentials or seller sync are included.
+The scanner uses local OCR with manual review. eBay research opens sold searches and publishing requires completing a draft on eBay. See EBAY.md to enable read-only order retrieval. No credentials are included.
 
 ## Local test
 

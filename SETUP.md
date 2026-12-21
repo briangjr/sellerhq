@@ -1,6 +1,6 @@
-# SellerHQ 0.3 • Grade review preview
+# SellerHQ 0.4 • Grade review
 
-This is a separate copy of the Netlify project. The production app has not been changed. Use a new private GitHub repository or a separate branch and a separate Netlify project for testing. The app uses browser storage. A new address starts with a separate ledger. Export a backup from the original app before any migration. Never commit backups, real card photos or credentials.
+This is a separate copy of the Netlify project. See EBAY.md for the independent eBay connection. Use a new private GitHub repository or a separate branch and a separate Netlify project for testing. The app uses browser storage. A new address starts with a separate ledger. Export a backup from the original app before any migration. Never commit backups, real card photos or credentials.
 
 ## Launch a test deployment
 
