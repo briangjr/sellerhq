@@ -102,7 +102,10 @@ async function activeListings(api,access,page,send){
   const item=part.split('</Item>')[0],id=tag(item,'ItemID')
   if(!/^\d{9,15}$/.test(id))continue
   const title=tag(item,'Title').replace(/^<!\[CDATA\[|\]\]>$/g,'').replaceAll('&quot;','"').replaceAll('&apos;',"'").replaceAll('&lt;','<').replaceAll('&gt;','>').replaceAll('&amp;','&')
-  items.push({id,title})
+  const image=tag(item,'GalleryURL').replaceAll('&amp;','&')
+  const price=item.match(/<CurrentPrice[^>]*currencyID=["']USD["'][^>]*>([0-9.]+)</)
+  const auction=/^Chinese|^Dutch/.test(tag(item,'ListingType'))
+  items.push({id,title,...(image?{image}:{}),...(price&&!auction?{askCents:Math.round(Number(price[1])*100)}:{})})
  }
  return send({items,more:Number(tag(active,'TotalNumberOfPages'))>page})
 }
