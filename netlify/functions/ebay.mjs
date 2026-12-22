@@ -5,7 +5,15 @@ const cookie=(key,val,ttl)=>key+'='+val+'; Path=/; HttpOnly; Secure; SameSite=La
 function equal(a,b){const x=Buffer.from(a||''),y=Buffer.from(b||'');return x.length===y.length&&timingSafeEqual(x,y)}
 export default async function ebay(req){
  const {EBAY_CLIENT_ID:id,EBAY_CLIENT_SECRET:secret,EBAY_RUNAME:runame,EBAY_COOKIE_KEY:hex,SELLERHQ_PASSCODE:pass,EBAY_ENV:env}=process.env
- const url=new URL(req.url),q=url.searchParams,action=q.get('action'),ready=!!(id&&secret&&runame&&/^[a-f0-9]{64}$/i.test(hex||'')&&pass?.length>=24&&['production','sandbox'].includes(env))
+ const url=new URL(req.url),q=url.searchParams,action=q.get('action')
+ const issues=[]
+ for(const [name,value] of Object.entries({EBAY_CLIENT_ID:id,EBAY_CLIENT_SECRET:secret,EBAY_RUNAME:runame,EBAY_ENV:env,EBAY_COOKIE_KEY:hex,SELLERHQ_PASSCODE:pass})){
+  if(!value?.trim())issues.push(name+' is missing or empty')
+  else if(name==='EBAY_ENV'&&!['production','sandbox'].includes(env))issues.push('EBAY_ENV must be production for live orders or sandbox for testing (lowercase, no spaces)')
+  else if(name==='EBAY_COOKIE_KEY'&&!/^[a-f0-9]{64}$/i.test(hex))issues.push('EBAY_COOKIE_KEY needs exactly 64 hexadecimal characters (0–9, A–F), no spaces')
+  else if(name==='SELLERHQ_PASSCODE'&&pass.length<24)issues.push('SELLERHQ_PASSCODE needs at least 24 characters')
+ }
+ const ready=issues.length===0
  const headers=new Headers({'Cache-Control':'no-store, private','Referrer-Policy':'no-referrer'})
  const send=(obj,status=200)=>Response.json(obj,{status,headers})
  const redirect=msg=>{headers.set('Location','/?ebay='+msg);headers.append('Set-Cookie',cookie(pending,'',0));return new Response(null,{status:303,headers})}
@@ -38,6 +46,9 @@ export default async function ebay(req){
  return body
  }
  const sess=ready&&read(session)
+ if(action==='status'&&req.method==='GET'&&!ready&&req.headers.get('X-SellerHQ')==='1'){
+  return send({ready:false,linked:false,environment:null,error:'Check sellerheadquarters in Netlify. '+issues.join('. ')+'. Set these for Production and Functions, then redeploy.'},409)
+ }
  if(action==='status'&&req.method==='GET')return send({ready,linked:!!sess,environment:ready?env:null})
  if(!callback&&(req.method!=='POST'||req.headers.get('origin')!==url.origin||req.headers.get('x-sellerhq')!=='1'))return send({error:'Use the SellerHQ app.'},403)
  if(action==='disconnect'){clear();headers.append('Set-Cookie',cookie(pending,'',0));return send({linked:false})}
