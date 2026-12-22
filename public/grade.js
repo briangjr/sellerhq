@@ -31,7 +31,7 @@ function gradeOpen(i=-1){
  '<section><h3>Condition review</h3><p>Use straight-on photos with all four edges visible. Add a low-angle view to reveal scratches or a close-up of a questionable corner.</p><div class="pair">'+['Front','Back','Detail A · optional','Detail B · optional'].map((l,j)=>'<label class="photo"><span id="img'+j+'"><em>+</em></span>'+l+'<input type="file" accept="image/*" onchange="gradePhoto(this,'+j+')"></label>').join('')+'</div><label>Your observations<textarea id="remarks" maxlength="1500" rows="3" placeholder="I see a hairline scratch near the bottom right under angled light. The white mark is on the sleeve."></textarea></label><small>Images and comments stay in this review until you run AI. Closing clears the review.</small>'+
  '<details open><summary>Private AI access</summary><input type="password" id="reviewPass" autocomplete="off" placeholder="Your review code, never an API key"><small>AI requires the configured Netlify function. Inspection sends photos, identity and notes to OpenAI. Market search sends only the identity to OpenAI for web search. API usage is billed.</small></details>'+
  '<button class="primary full" id="inspectBtn">Analyze front and back</button><p role="status" id="inspectMsg"></p><div id="report"></div><small>Independent photo screen using <a target="_blank" rel="noreferrer" href="https://www.psacard.com/gradingstandards">PSA grading standards</a>. No official grade or authentication.</small></section>'+
- '<section><h3>Market evidence</h3><p>Search for the identical raw card and PSA 8, 9 and 10. Confirm the grade, edition, price and sale date against each source.</p><button class="primary full" id="marketBtn">Find recent sales & listings</button><p role="status" id="marketMsg"></p><div id="evidence"></div><details open><summary>Check eBay directly</summary><div id="ebLinks"></div></details><p>Median of checked sales takes priority. Enter your own sold prices for missing grades. Asking prices are for reference only.</p><div class="prices">'+labels.map((l,j)=>cash('price'+j,l,'','USD')).join('')+'</div><small id="used"></small></section>'+
+ '<section><h3>Market evidence</h3><p>Search for the identical raw card and PSA 8, 9 and 10. Confirm the grade, edition, price and sale date against each source.</p><label>Search grade<select id="searchGrade"><option value="raw">Raw · quick search</option><option value="8">PSA 8</option><option value="9">PSA 9</option><option value="10">PSA 10</option><option value="all">All grades</option></select></label><button class="primary full" id="marketBtn">Find recent sales & listings</button><p role="status" id="marketMsg"></p><div id="evidence"></div><details open><summary>Check eBay directly</summary><div id="ebLinks"></div></details><p>Median of checked sales takes priority. Enter your own sold prices for missing grades. Asking prices are for reference only.</p><div class="prices">'+labels.map((l,j)=>cash('price'+j,l,'','USD')).join('')+'</div><small id="used"></small></section>'+
  '<section><h3>Costs per card</h3><div class="pair">'+cash('basis','Purchase cost ($)',r&&!r.unknown?r.cost/100:'','Unknown')+cash('grading','PSA fee ($)','','Required')+cash('roundtrip','PSA shipping & insurance ($)','','Required')+cash('fee','Selling fee (%)','','Required')+cash('selling','Sale postage + fixed fees ($)','','Required')+'</div><small>Use 0 where applicable. Check <a target="_blank" rel="noreferrer" href="https://www.psacard.com/services/grading-pricing">PSA service prices</a> for the insured value. Use your actual selling fee and shipping allocation.</small></section>'+
  '<section class="result" aria-live="polite" id="decision"></section><section><h3>Sale outcomes</h3><div id="outcomes"></div><small>Net is after selling costs and, for graded cards, PSA and shipping. Profit also subtracts purchase cost. Extra vs raw compares the two selling options. Same sale costs assumed across grades. Before tax, no grade probabilities.</small></section><button class="full" id="downloadReview">Save review summary</button></div>')
  if(r&&typeof historyOf==='function'){
@@ -100,25 +100,43 @@ async function askGrade(mode){
  if(!code)return warn('Enter your private review code above. Manual research and calculations work without AI.')
  if(s.busy)return
  if(!market)clearInspection()
- const root=$('#grade'),fields=[...root.querySelectorAll('button,input,textarea')];s.busy=true
+ const root=$('#grade'),fields=[...root.querySelectorAll('button,input,textarea,select')];s.busy=true
  fields.forEach(e=>e.disabled=true)
  msg.className='';msg.textContent=market?'Searching public sources for exact matches…':'Examining both sides and your observations…'
  try{
- const res=await fetch('/.netlify/functions/grade',{method:'POST',headers:{'Content-Type':'application/json','X-Review-Code':code},body:JSON.stringify({mode,card,...market?{}:{photos:s.pics.filter(Boolean),notes:$('#remarks').value}})})
+ const focus=market?$('#searchGrade').value:null
+ const res=await fetch('/.netlify/functions/grade',{redirect:'manual',method:'POST',headers:{'Content-Type':'application/json','X-Review-Code':code},body:JSON.stringify({mode,card,...market?{tier:focus}:{photos:s.pics.filter(Boolean),notes:$('#remarks').value}})})
  if(s!==activeReview||root!==$('#grade'))return
- if(res.status===404||res.headers.get('Content-Type')?.includes('html'))throw Error('AI requires deployment with Netlify Functions. See the setup guide.')
- const x=await res.json()
+ const x=await readGradeReply(res)
  if(!res.ok)throw Error(x.error||'Unable to complete this review.')
  if(market){
- s.found=x.matches;msg.textContent=x.matches.length?'Check the sources. Only sales you select are used.':'No qualifying evidence found. Try the direct searches below.'
+ const selected=new Set(checkedComps().map(a=>a.grade+'|'+a.url))
+ s.found=focus==='all'?x.matches:[...s.found.filter(a=>a.grade!==focus),...x.matches];msg.textContent=x.matches.length?'Check the sources. Only sales you select are used.':'No qualifying evidence found. Try the direct searches below.'
  $('#evidence').innerHTML=tiers.map((t,j)=>{
  const rows=s.found.map((a,i)=>({...a,i})).filter(a=>a.grade===t).sort((a,b)=>b.date.localeCompare(a.date))
  return '<details open><summary>'+labels[j]+' · '+rows.length+' sources</summary>'+rows.map(a=>'<div class="evidence">'+(a.kind==='sold'?'<input type="checkbox" aria-label="Use confirmed sale" value="'+a.i+'" onchange="gradeUpdate()">':'<span></span>')+'<span><b>'+money(Math.round(a.usd*100))+' · '+(a.kind==='sold'?'Reported sale':'Asking only')+'</b> · '+esc(a.date)+'<p><a href="'+esc(a.url)+'" target="_blank" rel="noreferrer">'+esc(a.title)+'</a></p><small>'+esc(a.match)+'</small></span></div>').join('')+'</details>'
  }).join('')
+ for(const field of document.querySelectorAll('#evidence input')){const a=s.found[+field.value];field.checked=selected.has(a.grade+'|'+a.url)}
  }else{
- s.inspection=x;msg.textContent='Photo review complete · Check the findings before deciding.'
- const para=(k,v)=>'<p><b>'+k+'</b> · '+esc(v)+'</p>'
- $('#report').innerHTML=para('Identity',x.identity)+para('Your notes',x.ownerNotes)+['front','back'].map(side=>'<details open><summary>'+side.toUpperCase()+'</summary>'+['corners','edges','centering','surface','print'].map(k=>para(k[0].toUpperCase()+k.slice(1),x[side][k])).join('')+'</details>').join('')+para('Limits',x.limitations)+para('Next photo',x.retake)+para('Condition screen',x.assessment)+para('Downside scenario',x.band==='below8'?'Below 8':x.band)
+ s.inspection=x;msg.textContent=''
+ const needsPhoto=!x.estimate||x.estimate==='retake'
+ const label=needsPhoto?'Retake needed':'PSA '+x.estimate.replace('-','–')
+ const para=(k,v)=>v?'<p><b>'+k+'</b> · '+esc(v)+'</p>':''
+ $('#report').innerHTML='<section style="border-left:3px solid var(--accent);padding:14px;background:var(--field);border-radius:10px"><small>PHOTO ESTIMATE</small><div style="font-size:32px;font-weight:700;letter-spacing:-1px">'+esc(label)+'</div><p>'+esc(x.assessment)+'</p>'+(needsPhoto?para('Next photo',x.retake):'')+'<details><summary>Inspection details</summary>'+para('Identity',x.identity)+para('Your notes',x.ownerNotes)+['front','back'].map(side=>'<h3>'+side.toUpperCase()+'</h3>'+['corners','edges','centering','surface','print'].map(k=>para(k[0].toUpperCase()+k.slice(1),x[side]?.[k])).join('')).join('')+para('Limits',x.limitations)+(needsPhoto?'':para('Next photo',x.retake))+'</details></section>'
  }
+ msg.textContent+=costNote(x.billing)
  }catch(e){warn(e.message)}finally{s.busy=false;fields.forEach(e=>e.disabled=false);if(activeReview===s)gradeUpdate()}
+}
+
+function costNote(b){
+ return Number.isFinite(b?.estimateUSD)?' Estimated API cost $'+b.estimateUSD.toFixed(4)+(b.calls?' · '+b.calls+' web call'+(b.calls===1?'':'s'):''):''
+}
+
+async function readGradeReply(res){
+ const json=res.headers.get('Content-Type')?.includes('json')
+ if(res.type==='opaqueredirect'||res.redirected||(!json&&[401,403].includes(res.status)))throw Error('Netlify sign-in required. Open SellerHQ in a new tab, sign in, then retry here.')
+ if(res.status===404)throw Error('Grade endpoint missing (404). Check netlify/functions/grade.mjs in the main SellerHQ project and redeploy.')
+ if([504,524,408].includes(res.status))throw Error('Search timed out ('+res.status+'). Try one grade or use the direct eBay links.')
+ if(!json)throw Error('Unexpected Netlify response (HTTP '+res.status+'). Check the grade function logs and your Netlify sign-in.')
+ return res.json()
 }
