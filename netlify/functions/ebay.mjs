@@ -1,5 +1,6 @@
 import {randomBytes,createCipheriv,createDecipheriv,timingSafeEqual} from 'node:crypto'
 const scope='https://api.ebay.com/oauth/api_scope/sell.fulfillment.readonly'
+const withListings='https://api.ebay.com/oauth/api_scope '+scope
 const pending='__Host-seller-flow',session='__Host-seller-ebay'
 const cookie=(key,val,ttl)=>key+'='+val+'; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age='+ttl
 function equal(a,b){const x=Buffer.from(a||''),y=Buffer.from(b||'');return x.length===y.length&&timingSafeEqual(x,y)}
@@ -54,12 +55,13 @@ export default async function ebay(req){
  if(action==='disconnect'){clear();headers.append('Set-Cookie',cookie(pending,'',0));return send({linked:false})}
  if(!ready)return callback?redirect('setup'):send({error:'Complete the eBay setup on Netlify.'},503)
  try{
- if(action==='start'){
+ if(action==='start'||action==='startListings'){
+ const listings=action==='startListings'
  if(!equal(req.headers.get('x-review-code'),pass))return send({error:'Check your private access code.'},401)
  const state=enc(randomBytes(32))
- seal(pending,{state},600)
+ seal(pending,{state,listings},600)
  const dest=new URL(env==='production'?'https://auth.ebay.com/oauth2/authorize':'https://auth.sandbox.ebay.com/oauth2/authorize')
- dest.search=new URLSearchParams({client_id:id,redirect_uri:runame,response_type:'code',scope,state})
+ dest.search=new URLSearchParams({client_id:id,redirect_uri:runame,response_type:'code',scope:listings?withListings:scope,state})
  return send({authorize:dest.href})
  }
  if(callback){
@@ -68,13 +70,15 @@ export default async function ebay(req){
  if(q.has('error')||!q.get('code'))return redirect('declined')
  const result=await token({grant_type:'authorization_code',code:q.get('code'),redirect_uri:runame})
  if(!result?.refresh_token)return redirect('failed')
- seal(session,{refresh:result.refresh_token},Math.min(result.refresh_token_expires_in||2592000,2592000))
+ seal(session,{refresh:result.refresh_token,listings:!!flow.listings},Math.min(result.refresh_token_expires_in||2592000,2592000))
  return redirect('linked')
  }
- if(action!=='orders')return send({error:'Unknown action.'},400)
+ if(action!=='orders'&&action!=='listings')return send({error:'Unknown action.'},400)
  if(!sess)return send({error:'Connect eBay again.'},401)
- const result=await token({grant_type:'refresh_token',refresh_token:sess.refresh,scope})
+ if(action==='listings'&&(!sess.listings||env!=='production'))return send({needsConsent:true,environment:env})
+ const result=await token({grant_type:'refresh_token',refresh_token:sess.refresh,scope:action==='listings'?withListings:scope})
  if(!result){clear();return send({error:'Authorization expired. Reconnect eBay.'},401)}
+ if(action==='listings')return await activeListings(api,result.access_token,Number(q.get('page')||1),send)
  const end=new Date(),start=new Date(end-30*86400000)
  const query=new URLSearchParams({limit:'50',filter:'creationdate:['+start.toISOString()+'..'+end.toISOString()+']'})
  const res=await fetch(api+'/sell/fulfillment/v1/order?'+query,{headers:{Authorization:'Bearer '+result.access_token},signal:AbortSignal.timeout(20000)})
@@ -82,4 +86,23 @@ export default async function ebay(req){
  const json=await res.json()
  return send({total:json.total,orders:(json.orders||[]).map(o=>({id:o.orderId,date:o.creationDate?.slice(0,10),title:o.lineItems?.map(l=>l.title).join(' • '),payment:o.orderPaymentStatus,shipping:o.orderFulfillmentStatus,cancel:o.cancelStatus?.cancelState,total:o.pricingSummary?.total?.value,currency:o.pricingSummary?.total?.currency}))})
  }catch{return callback?redirect('failed'):send({error:'eBay could not complete this request. Check your setup or retry.'},502)}
+}
+async function activeListings(api,access,page,send){
+ if(!Number.isInteger(page)||page<1||page>9999)return send({error:'Invalid page.'},400)
+ const response=await fetch(api+'/ws/api.dll',{method:'POST',headers:{
+  'Content-Type':'text/xml','X-EBAY-API-IAF-TOKEN':access,
+  'X-EBAY-API-SITEID':'0','X-EBAY-API-COMPATIBILITY-LEVEL':'1455',
+  'X-EBAY-API-CALL-NAME':'GetMyeBaySelling'
+ },body:'<?xml version="1.0" encoding="utf-8"?><GetMyeBaySellingRequest xmlns="urn:ebay:apis:eBLBaseComponents"><ActiveList><Include>true</Include><Pagination><EntriesPerPage>100</EntriesPerPage><PageNumber>'+page+'</PageNumber></Pagination></ActiveList><HideVariations>true</HideVariations></GetMyeBaySellingRequest>',signal:AbortSignal.timeout(20000)})
+ const xml=await response.text()
+ const tag=(s,k)=>s.split('<'+k+'>')[1]?.split('</'+k+'>')[0]||''
+ if(!response.ok||!['Success','Warning'].includes(tag(xml,'Ack')))return send({error:'eBay could not return active listings. Reconnect for listing access or paste the item number.'},502)
+ const active=tag(xml,'ActiveList'),items=[]
+ for(const part of active.split('<Item>').slice(1)){
+  const item=part.split('</Item>')[0],id=tag(item,'ItemID')
+  if(!/^\d{9,15}$/.test(id))continue
+  const title=tag(item,'Title').replace(/^<!\[CDATA\[|\]\]>$/g,'').replaceAll('&quot;','"').replaceAll('&apos;',"'").replaceAll('&lt;','<').replaceAll('&gt;','>').replaceAll('&amp;','&')
+  items.push({id,title})
+ }
+ return send({items,more:Number(tag(active,'TotalNumberOfPages'))>page})
 }
