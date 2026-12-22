@@ -1,0 +1,27 @@
+.quote{padding:clamp(16px,3vw,28px);min-width:0;overflow-wrap:anywhere}
+.quote .big,.tracker .big{font-size:clamp(30px,5vw,44px);letter-spacing:-1.8px;margin:10px 0 2px}
+.quote,.tracker{font-variant-numeric:tabular-nums}
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 12px;margin:20px 0}
+.stats strong,.ticker small{display:block;margin-top:5px}
+.stats strong{font-size:clamp(14px,2vw,18px)}
+.range,.shortcut{display:flex;gap:4px;margin:16px 0}
+.range{border-radius:12px;background:var(--field);padding:4px}
+.range button,.shortcut button{flex:1;min-width:0;font-size:13px;padding:10px 2px}
+.range button{border:0;background:transparent;color:var(--dim)}
+.range button.chosen{background:var(--accent);color:#fff}
+.wide,.tracker form button,.tracker article button{width:100%;margin-top:12px}
+.pricechart{margin:20px 0 8px}
+.pricechart svg{width:100%;height:140px;display:block}
+.pricechart input[type=range]{padding:0;width:100%;height:12px;accent-color:var(--accent);background:none;border:0}
+.pricechart .row{font-size:12px;gap:5px}
+.noPrice{padding:36px 16px;margin:18px 0;background:var(--field);border-radius:14px;color:var(--dim);text-align:center}
+.gain{color:var(--pos)}.loss,.history a{color:var(--bad)}
+.ticker{display:grid;width:100%;grid-template-columns:36px minmax(0,1fr) auto;text-align:left;white-space:normal;overflow-wrap:anywhere;padding:16px 0;border:0;border-top:1px solid var(--rule);background:transparent;border-radius:0}
+.ticker:last-child{padding-bottom:4px}.ticker>span:last-child{text-align:right}.symbol{display:grid;place-items:center;background:var(--soft);color:var(--active);height:44px;border-radius:8px;font-weight:bold}
+.quote h2{margin:4px 0 12px}.quote select{width:auto;font-size:13px;padding-right:30px}
+.quote input[type=search]{width:100%}
+.allocation{margin-top:18px;font-size:14px}.allocation>div:last-child{background:var(--accent);height:6px;margin-top:8px;border-radius:6px}
+.tracker{margin-top:20px;overflow-wrap:anywhere}.tracker details,.history{border-top:1px solid var(--rule);padding:16px 0}.tracker summary{font-weight:600;cursor:pointer}.tracker input{min-width:0;max-width:100%}.tracker .pair{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:500px){.quote{padding:15px}.range button,.shortcut button{font-size:12px}.tracker .stats strong{font-size:14px}.pricechart svg{height:108px}.quote select{max-width:48%}nav button{font-size:11px!important}}
+nav .scanNav{color:var(--active)}.tracker form{display:block}.quote .row select{min-width:95px}
+.title button.primary{display:flex!important}

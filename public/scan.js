@@ -61,7 +61,7 @@ function sold(q){return 'https://www.ebay.com/sch/i.html?_nkw='+encodeURICompone
 function matchHTML(x,ignore){
 let q=titleOf(x),broad=[x.name,x.year,x.set].filter(Boolean).join(' '),parts=s=>new Set(s.toLowerCase().split(/[^a-z0-9]+/).filter(t=>t.length>1)),tokens=parts(q),hits=[]
 for(let r of data){
-if(r===ignore||r.type===3)continue
+if(r===ignore||r.type===3||r.type===4)continue
 let words=parts(r.name+' '+r.note),common=[...tokens].filter(w=>words.has(w)),score=common.length/Math.max(tokens.size,1),visual=0
 if(x.sig&&Array.isArray(r.sig)&&x.sig.length===r.sig.length)visual=Math.max(0,1-x.sig.reduce((s,v,j)=>s+Math.abs(v-r.sig[j])*(j<16?.4:.045),0))
 if(common.length||visual>.52)hits.push({r,score:score+.6*visual,visual,common})

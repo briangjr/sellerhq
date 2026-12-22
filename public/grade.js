@@ -23,7 +23,7 @@ function gradeMath(p,buy,fee,grading,ship,sell,band){
 }
 let activeReview
 function gradeOpen(i=-1){
- const r=data[i],id=r?(r.photo?titleOf(r):[r.name,r.note.split(' · ')[0]].join(' ')):''
+ const r=data[i],id=r?(r.photo?titleOf(r):[r.name,r.note].join(' ')):''
  const state=activeReview={pics:[],inspection:null,found:[],busy:false}
  const cash=(id,name,value='',ph='0.00')=>'<label>'+name+'<input type="number" min="0" max="99999999" step=".01" inputmode="decimal" id="'+id+'" value="'+value+'" placeholder="'+ph+'"></label>'
  modal('Grade review','<div id="grade"><div class="progress">SellerHQ &nbsp; / &nbsp; Pre-submission analysis</div>'+
@@ -34,6 +34,16 @@ function gradeOpen(i=-1){
  '<section><h3>Market evidence</h3><p>Search for the identical raw card and PSA 8, 9 and 10. Confirm the grade, edition, price and sale date against each source.</p><button class="primary full" id="marketBtn">Find recent sales & listings</button><p role="status" id="marketMsg"></p><div id="evidence"></div><details open><summary>Check eBay directly</summary><div id="ebLinks"></div></details><p>Median of checked sales takes priority. Enter your own sold prices for missing grades. Asking prices are for reference only.</p><div class="prices">'+labels.map((l,j)=>cash('price'+j,l,'','USD')).join('')+'</div><small id="used"></small></section>'+
  '<section><h3>Costs per card</h3><div class="pair">'+cash('basis','Purchase cost ($)',r&&!r.unknown?r.cost/100:'','Unknown')+cash('grading','PSA fee ($)','','Required')+cash('roundtrip','PSA shipping & insurance ($)','','Required')+cash('fee','Selling fee (%)','','Required')+cash('selling','Sale postage + fixed fees ($)','','Required')+'</div><small>Use 0 where applicable. Check <a target="_blank" rel="noreferrer" href="https://www.psacard.com/services/grading-pricing">PSA service prices</a> for the insured value. Use your actual selling fee and shipping allocation.</small></section>'+
  '<section class="result" aria-live="polite" id="decision"></section><section><h3>Sale outcomes</h3><div id="outcomes"></div><small>Net is after selling costs and, for graded cards, PSA and shipping. Profit also subtracts purchase cost. Extra vs raw compares the two selling options. Same sale costs assumed across grades. Before tax, no grade probabilities.</small></section><button class="full" id="downloadReview">Save review summary</button></div>')
+ if(r&&typeof historyOf==='function'){
+ const prices=tiers.map(g=>quote(historyOf({...r,trackGrade:g}).filter(x=>x.day>=date(90)),date(0)))
+ prices.forEach((v,j)=>{if(v)$('#price'+j).value=v/100})
+ if(prices.some(Boolean))$('#marketBtn').insertAdjacentHTML('beforebegin','<p>Loaded recent confirmed sales from this card’s tracker. Verify before using.</p>')
+ $('#evidence').insertAdjacentHTML('afterend','<button type="button" class="wide" id="toTracker">Save checked sales to tracker</button>')
+ $('#toTracker').onclick=()=>{
+  if(!$('#confirmed').checked||!checkedComps().length)return alert('Confirm the identity and select sold evidence first.')
+  if(confirm('Save these sales and close the review? Download the review first if needed.'))addSales(i,checkedComps().map(x=>({grade:x.grade,cents:Math.round(x.usd*100),url:x.url,day:x.date})))
+ }
+ }
  if(r?.photo)getPhoto(r.photo).then(url=>{if(activeReview===state&&$('#img0')&&!state.pics[0]&&url)setReviewPhoto(0,url)}).catch(()=>{})
  $('#inspectBtn').onclick=()=>askGrade('inspect')
  $('#marketBtn').onclick=()=>askGrade('market')
