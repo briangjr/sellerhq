@@ -25,11 +25,11 @@ function gradeMath(p,buy,fee,grading,ship,sell,band){
 let activeReview
 function gradeOpen(i=-1){
  const r=data[i],id=r?(r.photo?titleOf(r):[r.name,r.note].join(' ')):''
- const state=activeReview={pics:[],inspection:null,found:[],busy:false}
+ const state=activeReview={card:r,pics:[],inspection:null,found:[],busy:false}
  const cash=(id,name,value='',ph='0.00')=>'<label>'+name+'<input type="number" min="0" max="99999999" step=".01" inputmode="decimal" id="'+id+'" value="'+value+'" placeholder="'+ph+'"></label>'
  modal('Grade review','<div id="grade"><div class="progress">SellerHQ &nbsp; / &nbsp; Pre-submission analysis</div>'+
  '<section><h3>Card identity</h3><label>Year, player, set, #, parallel and print run<textarea id="identity" maxlength="300" placeholder="2021 Panini Prizm Cade Cunningham #282 Silver">'+esc(id)+'</textarea></label><small>Check the exact variation before searching. Review one card at a time.</small><label class="line"><input style="width:auto" id="confirmed" type="checkbox"> I verified the card number and variation</label></section>'+
- '<section><h3>Condition review</h3><p>Use straight-on photos with all four edges visible. Add a low-angle view to reveal scratches or a close-up of a questionable corner.</p><div class="pair">'+['Front','Back','Detail A · optional','Detail B · optional'].map((l,j)=>'<label class="photo"><span id="img'+j+'"><em>+</em></span>'+l+'<input type="file" accept="image/*" onchange="gradePhoto(this,'+j+')"></label>').join('')+'</div><label>Your observations<textarea id="remarks" maxlength="1500" rows="3" placeholder="I see a hairline scratch near the bottom right under angled light. The white mark is on the sleeve."></textarea></label><small>Images and comments stay in this review until you run AI. Closing clears the review.</small>'+
+ '<section><h3>Condition review</h3><p>Use straight-on photos with all four edges visible. Add a low-angle view to reveal scratches or a close-up of a questionable corner.</p><div class="pair">'+['Front','Back','Detail A · optional','Detail B · optional'].map((l,j)=>'<label class="photo"><span id="img'+j+'"><em>+</em></span>'+l+'<input type="file" accept="image/*" onchange="gradePhoto(this,'+j+')"></label>').join('')+'</div><label>Your observations<textarea id="remarks" maxlength="1500" rows="3" placeholder="I see a hairline scratch near the bottom right under angled light. The white mark is on the sleeve."></textarea></label><small>Save the result to keep your notes and review. New cards keep the front photo only.</small>'+
  '<details open><summary>Private AI access</summary><input type="password" id="reviewPass" autocomplete="off" placeholder="Your review code, never an API key"><small>AI requires the configured Netlify function. Inspection sends photos, identity and notes to OpenAI. Market search sends only the identity to OpenAI for web search. API usage is billed.</small></details>'+
  '<button class="primary full" id="inspectBtn">Analyze front and back</button><p role="status" id="inspectMsg"></p><div id="report"></div><small>Independent photo screen using <a target="_blank" rel="noreferrer" href="https://www.psacard.com/gradingstandards">PSA grading standards</a>. No official grade or authentication.</small></section>'+
  '<section><h3>Market evidence</h3><p>Search for the identical raw card and PSA 7, 8, 9 and 10. Confirm the grade, edition, price and sale date against each source.</p><label>Search grade<select id="searchGrade"><option value="raw">Raw · quick search</option><option value="7">PSA 7</option><option value="8">PSA 8</option><option value="9">PSA 9</option><option value="10">PSA 10</option><option value="all" selected>All grades</option></select></label><button class="primary full" id="marketBtn">Find recent sales & listings</button><p role="status" id="marketMsg"></p><div id="priceGuide" aria-live="polite"></div><div id="evidence"></div><details open><summary>Check eBay directly</summary><div id="ebLinks"></div></details><p>Median of checked sales takes priority. Enter your own sold prices for missing grades. Asking prices are for reference only.</p><div class="prices">'+labels.map((l,j)=>cash('price'+j,l,'','USD')).join('')+'</div><small id="used"></small></section>'+
@@ -126,6 +126,7 @@ async function askGrade(mode){
  const label=needsPhoto?'Retake needed':'PSA '+x.estimate.replace('-','–')
  const para=(k,v)=>v?'<p><b>'+k+'</b> · '+esc(v)+'</p>':''
  $('#report').innerHTML='<section style="border-left:3px solid var(--accent);padding:14px;background:var(--field);border-radius:10px"><small>PHOTO ESTIMATE</small><div style="font-size:32px;font-weight:700;letter-spacing:-1px">'+esc(label)+'</div><p>'+esc(x.assessment)+'</p>'+(needsPhoto?para('Next photo',x.retake):'')+'<details><summary>Inspection details</summary>'+para('Identity',x.identity)+para('Your notes',x.ownerNotes)+['front','back'].map(side=>'<h3>'+side.toUpperCase()+'</h3>'+['corners','edges','centering','surface','print'].map(k=>para(k[0].toUpperCase()+k.slice(1),x[side]?.[k])).join('')).join('')+para('Limits',x.limitations)+(needsPhoto?'':para('Next photo',x.retake))+'</details></section>'
+ attachReview(s)
  }
  msg.textContent+=costNote(x.billing)
  }catch(e){warn(e.message)}finally{s.busy=false;fields.forEach(e=>e.disabled=false);if(activeReview===s)gradeUpdate()}
@@ -169,4 +170,43 @@ function showPriceGuide(){
  box.innerHTML='<section style="padding:14px;background:var(--field);border-radius:12px;margin:12px 0"><label>Suggested eBay list price · Raw (USD)<input id="postPrice" type="text" style="font-size:24px;font-weight:700;width:100%" readonly value="'+(suggestion?(suggestion/100).toFixed(2):'')+'" placeholder="No raw price"></label><small>'+(raw.n?'Median of matching raw sales before fees and shipping.':raw.ask?'Based only on the lowest active ask. No raw sale found.':'No raw evidence. Graded prices are separate.')+'</small>'+(suggestion?'<button type="button" class="full" id="copyPost">Copy price</button>':'')+'<h3>Market by grade</h3>'+html+'</section>'
  const button=$('#copyPost')
  if(button)button.onclick=async()=>{const field=$('#postPrice');try{await navigator.clipboard.writeText(field.value);button.textContent='Copied'}catch{field.select();button.textContent='Select Copy'}}
+}
+
+function gradeBadge(v){
+ const est=v?.inspection?.estimate
+ return est&&est!=='retake'?'AI estimate · PSA '+String(est).replace('-','–'):'AI · Retake needed'
+}
+function attachReview(state){
+ const original=state.card
+ const options=data.map((r,i)=>r.type===2?'<option value="'+i+'" '+(r===original?'selected':'')+'>'+esc([r.name,r.note,r.date,'#'+(i+1)].filter(Boolean).join(' · '))+'</option>':'').join('')
+ $('#report').insertAdjacentHTML('beforeend','<label>Save to '+(personal?'inventory':'demo inventory')+'<select id="gradeTarget">'+(!original&&options?'<option value="">Choose a card</option>':'')+'<option value="new">+ New inventory card</option>'+options+'</select></label><button type="button" id="keepGrade" class="primary full">Save grade to inventory</button>')
+ const btn=$('#keepGrade')
+ btn.onclick=async()=>{
+  if(state.busy||!state.inspection||state!==activeReview)return
+  const target=$('#gradeTarget').value
+  if(!target)return alert('Choose an existing card or create a new one.')
+  const fresh=target==='new',r=fresh?null:data[Number(target)]
+  if(!fresh&&r?.type!==2)return alert('Select an inventory card.')
+  const name=$('#identity').value.trim(),basis=$('#basis')
+  if(fresh&&!basis.checkValidity())return basis.reportValidity()
+  if(fresh&&data.some(x=>x.type===2&&[x.name,titleOf(x),[x.name,x.note].join(' ').trim()].some(n=>n.toLowerCase()===name.toLowerCase()))&&!confirm('A similar card is already in inventory. Add another copy?'))return
+  if(r&&(r!==original||r.aiReview)&&!confirm((r.aiReview?'Replace the saved review for ':'Link this review to ')+r.name+'?'))return
+  const aiReview={asOf:date(0),card:name,notes:$('#remarks').value,inspection:state.inspection,decision:$('#decision').innerText,outcomes:$('#outcomes').innerText}
+  const item=r?{...r}:{type:2,name,note:'',date:date(0),status:'Unlisted',cost:Math.round(Number(basis.value)*100),unknown:!basis.value,fees:0,shipping:0,amount:0}
+  item.aiReview=aiReview
+  btn.disabled=true
+  const before=data
+  try{
+   if(!item.photo&&state.pics[0])item.photo=await putPhoto(state.pics[0])
+   if(!btn.isConnected||!dlg.open||data!==before||state!==activeReview)return
+   const rows=data.slice()
+   if(fresh)rows.unshift(item);else rows[Number(target)]=item
+   if(save(rows)){go(2);await openItem(fresh?0:Number(target))}
+  }catch{alert('Could not save the card. Check browser storage.')}finally{btn.disabled=false}
+ }
+}
+function showSavedGrade(i){
+ const v=data[i].aiReview,x=v.inspection
+ const info=(k,val)=>val?'<p><b>'+esc(k)+'</b> · '+esc(val)+'</p>':''
+ modal('Saved grade','<div id="grade"><section><small>'+esc(v.asOf)+' · Unofficial photo review</small><h2>'+esc(gradeBadge(v))+'</h2><p>'+esc(v.card)+'</p><p>'+esc(x.assessment)+'</p>'+info('Your notes',v.notes)+info('Next photo',x.retake)+'<details><summary>Inspection details</summary>'+info('Identity',x.identity)+['front','back'].map(side=>'<h3>'+side.toUpperCase()+'</h3>'+['centering','corners','edges','surface','print'].map(k=>info(k,x[side]?.[k])).join('')).join('')+info('Notes checked',x.ownerNotes)+info('Limits',x.limitations)+'</details><details><summary>Grading decision at review</summary><p style="white-space:pre-wrap">'+esc(v.decision)+'\n'+esc(v.outcomes)+'</p></details></section><button class="full" onclick="openItem('+i+')">Back to card</button><button class="full" onclick="gradeOpen('+i+')">New review</button></div>')
 }
