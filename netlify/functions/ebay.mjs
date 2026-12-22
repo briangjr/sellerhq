@@ -1,4 +1,4 @@
-import {randomBytes,createCipheriv,createDecipheriv,timingSafeEqual} from 'node:crypto'
+import {createHmac,randomBytes,createCipheriv,createDecipheriv,timingSafeEqual} from 'node:crypto'
 const scope='https://api.ebay.com/oauth/api_scope/sell.fulfillment.readonly'
 const withListings='https://api.ebay.com/oauth/api_scope '+scope
 const pending='__Host-seller-flow',session='__Host-seller-ebay'
@@ -84,7 +84,7 @@ export default async function ebay(req){
  const res=await fetch(api+'/sell/fulfillment/v1/order?'+query,{headers:{Authorization:'Bearer '+result.access_token},signal:AbortSignal.timeout(20000)})
  if(!res.ok)throw Error()
  const json=await res.json()
- return send({total:json.total,orders:(json.orders||[]).map(o=>({id:o.orderId,date:o.creationDate?.slice(0,10),title:o.lineItems?.map(l=>l.title).join(' • '),payment:o.orderPaymentStatus,shipping:o.orderFulfillmentStatus,cancel:o.cancelStatus?.cancelState,total:o.pricingSummary?.total?.value,currency:o.pricingSummary?.total?.currency}))})
+ return send({total:json.total,orders:(json.orders||[]).map(o=>({id:o.orderId,lines:(o.lineItems||[]).map(l=>({item:l.legacyItemId,qty:l.quantity,usd:l.lineItemCost?.value,key:l.lineItemId?createHmac('sha256',Buffer.from(hex,'hex')).update('sellerhq-line:'+l.lineItemId).digest('hex'):null})),date:o.creationDate?.slice(0,10),title:o.lineItems?.map(l=>l.title).join(' • '),payment:o.orderPaymentStatus,shipping:o.orderFulfillmentStatus,cancel:o.cancelStatus?.cancelState,total:o.pricingSummary?.total?.value,currency:o.pricingSummary?.total?.currency}))})
  }catch{return callback?redirect('failed'):send({error:'eBay could not complete this request. Check your setup or retry.'},502)}
 }
 async function activeListings(api,access,page,send){
