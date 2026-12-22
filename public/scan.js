@@ -89,7 +89,7 @@ page=2;if(save([...rows,...data])){batch=[];window.scrollTo(0,0)}}catch{alert('C
 async function openItem(i){
 let r=data[i];if(r.type!==2)return edit(i)
 let pic=r.photo?await getPhoto(r.photo):null
-modal('Collection','<div class="scanned">'+(pic?'<img alt="Card" src="'+pic+'">':'')+'<div><h2>'+esc(r.name)+'</h2><p>'+esc(r.note)+'</p><small>'+esc(r.status)+' · '+(r.unknown?'Cost unknown':money(r.cost)+' cost')+'</small></div></div><button class="primary" onclick="listing('+i+')">Prepare eBay listing</button><button onclick="gradeOpen('+i+')">Grade review</button><div class="pair" style="margin-top:10px"><button onclick="edit('+i+')">Edit details</button><button onclick="edit('+i+',1)">Mark as sold</button></div><div class="stack">'+matchHTML({...r,set:r.set||(!r.photo?r.note.split(' · ')[0]:'')},r)+'</div>')
+modal('Inventory','<div class="scanned">'+(pic?'<img alt="Card" src="'+pic+'">':'')+'<div><h2>'+esc(r.name)+'</h2><p>'+esc(r.note)+'</p><small>'+esc(r.status)+' · '+(r.unknown?'Cost unknown':money(r.cost)+' cost')+'</small></div></div>'+cardLinks(i)+'<button class="primary" onclick="listing('+i+')">Prepare title &amp; photos</button><button onclick="gradeOpen('+i+')">Grade review</button><div class="pair" style="margin-top:10px"><button onclick="edit('+i+')">Edit details</button><button onclick="edit('+i+',1)">Mark as sold</button></div><div class="stack">'+matchHTML({...r,set:r.set||(!r.photo?r.note.split(' · ')[0]:'')},r)+'</div>')
 }
 function downloadFile(file,url){let a=document.createElement('a');a.href=url;a.download=file;a.click()}
 async function listing(i){
