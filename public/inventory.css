@@ -1,0 +1,23 @@
+.stock,.cardPage>.panel{margin-top:18px}
+.stockTools{display:flex;gap:12px;padding:16px}
+.stockTools input{flex:1;min-width:0}.stockTools select{width:auto;max-width:46%}
+.stockRow{display:grid;grid-template-columns:minmax(0,1fr) 20% 22%;gap:10px;align-items:center;text-align:right;padding:16px 22px;width:100%;font-variant-numeric:tabular-nums}
+.stockRow>:first-child{text-align:left}
+.stockRow.legend{color:var(--dim);font-size:12px;background:var(--field);padding-block:10px}
+.stockRow.entryCard{border:0;border-top:1px solid var(--rule);background:transparent;border-radius:0;white-space:normal;overflow-wrap:anywhere}
+.entryCard:hover{background:var(--field)}
+.stockTitle{display:flex;align-items:center;gap:14px;min-width:0}
+.stockTitle>span:last-child{min-width:0}
+.cover{display:grid;place-items:center;flex:none;width:48px;aspect-ratio:5/7;background:var(--soft);color:var(--active);font-weight:700;border-radius:6px;overflow:hidden}
+.cover img,.cover img.cardpic{width:100%;height:100%;object-fit:contain;border-radius:0}
+.stockRow small{display:block;margin-top:5px;color:var(--dim);font-size:12px}
+.stockRow .aiTag{color:var(--active)}
+.cardPage{max-width:680px;margin:auto}.cardPage .cover{width:28%;max-width:142px}
+.cardPage h1{margin:7px 0;font-size:clamp(19px,3vw,26px);letter-spacing:-.6px}
+.cardPage .stats{border-top:1px solid var(--rule);padding-top:18px}
+.cardPage .stats strong{font-size:20px}
+.cardPage .panel>.row{padding:12px 0;border-bottom:1px solid var(--rule)}
+.cardPage summary,.quote summary{cursor:pointer;padding:14px 0}
+.cardPage .eb{margin:0}
+nav .scanNav{color:var(--active)}
+@media(max-width:590px){.stockRow{padding:13px 10px;font-size:13px;grid-template-columns:minmax(0,1fr) 21% 24%;gap:5px}.stockRow small{font-size:10px}.stockRow.legend{font-size:11px}.stockTitle{gap:8px}.cover{width:34px}.stockTools{padding:10px;gap:6px}.stockTools select{font-size:13px}.entryCard strong{display:-webkit-box;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:3}.entryCard .stockTitle small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cardPage .stockTitle{gap:16px}}

@@ -1,9 +1,8 @@
 const cam='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 9V4h5m8 0h5v5m0 6v5h-5m-8 0H3v-5"/><circle cx="12" cy="12" r="5"/></svg>'
 let batch=[],at=0,source,worker,session=0,reviewing=false
-function scanButton(){
-$(page===0?'.grid':'.title').insertAdjacentHTML('afterend','<div class="scanbar"><button onclick="scanStart()">'+cam+' Scan cards</button><button class="gradeBtn" onclick="gradeOpen()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 3h14v18H5zM9 11l2 2 5-5M9 17h6"/></svg>Grade review</button><button onclick="shipQueue()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M2 6h12v11H8M4 17H2V6M14 9h5l3 4v4h-2M16 17h-2"/><circle cx="6" cy="17" r="2"/><circle cx="18" cy="17" r="2"/></svg>To ship ('+data.filter(r=>r.type===1&&r.status==='To ship').length+')</button></div>')
+function newEntry(){
+ modal('Add card','<button class="primary" onclick="scanStart()">Upload or scan</button><button onclick="pickListing()">From eBay listings</button><button onclick="gradeOpen()">Grade a card</button><button onclick="edit(-1,2)">Enter manually</button><div class="pair" style="margin-top:18px"><button onclick="edit(-1,1)">Record sale</button><button onclick="edit(-1,3)">Expense</button></div>')
 }
-function newEntry(){modal('Add to SellerHQ','<button class="primary" onclick="scanStart()">'+cam+' Scan cards</button><button onclick="edit(-1,2)">Add a card manually</button><button onclick="edit(-1,1)">Record a sale</button><button onclick="edit(-1,3)">Record an expense</button>')}
 function dbPhoto(fn){return new Promise((resolve,reject)=>{let req=indexedDB.open('sellerImages',1);req.onupgradeneeded=()=>req.result.createObjectStore('photos');req.onerror=()=>reject(req.error);req.onsuccess=()=>{let db=req.result,tx=db.transaction('photos','readwrite'),op=fn(tx.objectStore('photos'));tx.oncomplete=()=>{db.close();resolve(op.result)};tx.onabort=()=>reject(tx.error)}})}
 async function putPhoto(url){let id=crypto.randomUUID();await dbPhoto(s=>s.put(url,id));return id}
 async function getPhoto(id){return dbPhoto(s=>s.get(id))}
@@ -72,24 +71,23 @@ return (q?'<a class="scanlink" target="_blank" rel="noreferrer" href="'+sold(q)+
 }
 function matches(){if($('#matches'))$('#matches').innerHTML=matchHTML(batch[at])}
 function review(n=at){
-at=n;let x=batch[n],field=(k,t,num=false)=>'<label>'+t+'<input data-field="'+k+'" '+(num?'type="number" min="0" max="99999999" step=".01"':'maxlength="90"')+' value="'+esc(x[k])+'" oninput="batch[at][this.dataset.field]=this.value;matches()"></label>'
-modal('Review '+(n+1)+' of '+batch.length,'<div class="thumbs">'+batch.map((v,i)=>'<button class="'+(i===n?'selected':'')+'" onclick="review('+i+')"><img alt="Card '+(i+1)+'" src="'+v.url+'"></button>').join('')+'</div><div class="statusline" id="ocrStatus">'+x.status+'</div><div class="scanned"><img onclick="zoomCard()" src="'+x.url+'" alt="Enlarge card"><div>'+field('name','Player / card name')+'<small>Image color · '+(x.tone||'Mixed')+'</small></div></div><details><summary>Read text</summary><p id="raw">'+esc(x.raw)+'</p></details><div class="pair">'+field('year','Year')+field('set','Brand / set')+field('no','Card number')+field('parallel','Color / parallel')+field('cost','Cost ($) · optional',true)+field('price','Asking price ($)',true)+'</div><label class="line"><input type="checkbox" '+(x.include?'checked':'')+' onchange="batch[at].include=this.checked"> Include this card</label><div class="stack" id="matches"></div><button class="bad bare" onclick="discard()">Discard batch</button><div class="scanfoot">'+(n?'<button onclick="review(at-1)">Back</button>':'')+(n<batch.length-1?'<button class="primary" onclick="review(at+1)">Next card</button>':'<button class="primary" onclick="commitBatch(this)">Save to '+(personal?'collection':'demo')+'</button>')+'</div>')
+at=n;let x=batch[n],field=(k,t,num=false)=>'<label>'+t+'<input data-field="'+k+'" '+(num?'type="number" min="0" max="99999999" step=".01"':'maxlength="90"')+' value="'+esc(x[k]??'')+'" oninput="batch[at][this.dataset.field]=this.value;matches()"></label>'
+modal('Review '+(n+1)+' of '+batch.length,'<div class="thumbs">'+batch.map((v,i)=>'<button class="'+(i===n?'selected':'')+'" onclick="review('+i+')"><img alt="Card '+(i+1)+'" src="'+v.url+'"></button>').join('')+'</div><div class="statusline" id="ocrStatus">'+x.status+'</div><div class="scanned"><img onclick="zoomCard()" src="'+x.url+'" alt="Enlarge card"><div>'+field('name','Player / card name')+'<small>Image color · '+(x.tone||'Mixed')+'</small></div></div><details><summary>Read text</summary><p id="raw">'+esc(x.raw)+'</p></details><div class="pair">'+field('year','Year')+field('set','Brand / set')+field('no','Card number')+field('parallel','Color / parallel')+field('cost','Cost ($) · optional',true)+field('market','Market now ($)',true)+field('price','Asking price ($)',true)+'</div><label class="line"><input type="checkbox" '+(x.include?'checked':'')+' onchange="batch[at].include=this.checked"> Include this card</label><details><summary>Similar cards</summary><div class="stack" id="matches"></div></details><button class="bad bare" onclick="discard()">Discard batch</button><div class="scanfoot">'+(n?'<button onclick="review(at-1)">Back</button>':'')+(n<batch.length-1?'<button class="primary" onclick="review(at+1)">Next card</button>':'<button class="primary" onclick="commitBatch(this)">Save to '+(personal?'collection':'demo')+'</button>')+'</div>')
 $('.thumbs .selected').scrollIntoView({block:'nearest',inline:'center'});matches()
 }
 function zoomCard(){modal('Card photo','<img style="width:100%" src="'+batch[at].url+'"><button onclick="review()">Back to review</button>')}
 function discard(){if(confirm('Discard all pending scans?')){session++;batch=[];dlg.close()}}
 async function commitBatch(btn){
 let selected=batch.filter(x=>x.include);if(!selected.length)return alert('Include at least one card.')
-for(let x of selected)if(!x.name.trim()||[x.cost,x.price].some(v=>!Number.isFinite(+v)||+v<0||+v>99999999)){review(batch.indexOf(x));return alert('Check the card name and prices.')}
-if(!confirm('Save '+selected.length+' card(s) to '+(personal?'your personal collection':'the demo only')+'? Check that all details are correct.'))return
+for(let x of selected)if(!x.name.trim()||[x.cost,x.price,x.market||0].some(v=>!Number.isFinite(+v)||+v<0||+v>99999999)){review(batch.indexOf(x));return alert('Check the card name and prices.')}
+
 btn.disabled=true;session++
-try{let rows=[];for(let x of selected){let {url,raw,status,include,cost,price,...meta}=x;rows.push({...meta,photo:await putPhoto(url),name:x.name.trim(),note:[x.year,x.set,x.no?'#'+x.no:'',x.parallel].filter(Boolean).join(' · '),type:2,date:date(0),cost:Math.round(+cost*100),unknown:cost==='',amount:Math.round(+price*100),shipping:0,fees:0,status:'Unlisted'})}
-page=2;if(save([...rows,...data])){batch=[];window.scrollTo(0,0)}}catch{alert('Could not store the photos. Check device storage and try again.')}finally{btn.disabled=false}
+try{let rows=[];for(let x of selected){let {url,raw,status,include,cost,price,market,...meta}=x;rows.push(intake({...meta,photo:await putPhoto(url),name:x.name.trim(),note:[x.year,x.set,x.no?'#'+x.no:'',x.parallel].filter(Boolean).join(' · '),type:2,date:date(0),cost:Math.round(+cost*100),unknown:cost==='',amount:Math.round(+price*100),shipping:0,fees:0,status:'Unlisted'},'Scan',market))}
+inventoryQuery="";inventoryFilter="All";page=2;if(save([...rows,...data])){batch=[];window.scrollTo(0,0)}}catch{alert('Could not store the photos. Check device storage and try again.')}finally{btn.disabled=false}
 }
 async function openItem(i){
-let r=data[i];if(r.type!==2)return edit(i)
-let pic=r.photo?await getPhoto(r.photo):null
-modal('Inventory','<div class="scanned">'+(pic?'<img alt="Card" src="'+pic+'">':'')+'<div><h2>'+esc(r.name)+'</h2><p>'+esc(r.note)+'</p><small>'+esc(r.status)+' · '+(r.unknown?'Cost unknown':money(r.cost)+' cost')+'</small></div></div>'+cardLinks(i)+'<button class="primary" onclick="listing('+i+')">Prepare title &amp; photos</button><button onclick="gradeOpen('+i+')">Grade review</button><div class="pair" style="margin-top:10px"><button onclick="edit('+i+')">Edit details</button><button onclick="edit('+i+',1)">Mark as sold</button></div><div class="stack">'+matchHTML({...r,set:r.set||(!r.photo?r.note.split(' · ')[0]:'')},r)+'</div>')
+ if(data[i]?.type===2)return cardScreen(i)
+ return edit(i)
 }
 function downloadFile(file,url){let a=document.createElement('a');a.href=url;a.download=file;a.click()}
 async function listing(i){

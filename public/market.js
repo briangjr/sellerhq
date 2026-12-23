@@ -1,6 +1,6 @@
 // Prices are integral cents. Only user-confirmed sales of the same grade qualify.
 var horizon=30,marketView='All',marketQuery='',marketSort='Value',allocation='Sport'
-function gradeOf(r){return ['8','9','10'].includes(r.trackGrade)?r.trackGrade:'raw'}
+function gradeOf(r){return ['7','8','9','10'].includes(r.trackGrade)?r.trackGrade:'raw'}
 function gradeLabel(g){return g==='raw'?'Raw':'PSA '+g}
 function historyOf(r){
  return (Array.isArray(r.comps)?r.comps:[]).filter(x=>x&&x.grade===gradeOf(r)&&Number.isSafeInteger(x.cents)&&x.cents>0&&/^\d{4}-\d\d-\d\d$/.test(x.day)&&x.day<=date(0)&&Number.isFinite(Date.parse(x.day))).sort((a,b)=>b.day.localeCompare(a.day))
@@ -13,12 +13,17 @@ function quote(hist,d){
  const recent=past.filter(x=>distance(past[0].day,x.day)<=90).slice(0,5)
  return mid(recent.map(x=>x.cents))
 }
+function valuation(r,h,d){
+ const estimate=quote(h,d)
+ if(estimate!=null)return estimate
+ return r.added&&r.added<=d&&r.entryGrade===gradeOf(r)&&Number.isSafeInteger(r.entryValue)?r.entryValue:null
+}
 function tracked(r,i){
- const h=historyOf(r),value=quote(h,date(0)),prior=quote(h,date(horizon||36500))??(!horizon&&h.length?quote(h,h.at(-1).day):null)
+ const h=historyOf(r),value=valuation(r,h,date(0)),prior=valuation(r,h,date(horizon||36500))??(!horizon&&h.length?quote(h,h.at(-1).day):null)
  const change=prior&&value!==null?100*(value/prior-1):null
  const n=h.filter(x=>x.day>=date(90)).length
- const signal=value===null?'Unpriced':!n?'Stale':n>=5?'High':n>=3?'Medium':'Low'
- const hit=signal!=='Stale'&&value!==null&&r.target>0&&(r.direction==='below'?value<=r.target:value>=r.target)
+ const signal=value===null?'Unpriced':!h.length?'Entry only':!n?'Stale':n>=5?'High':n>=3?'Medium':'Low'
+ const hit=h.length>0&&signal!=='Stale'&&value!==null&&r.target>0&&(r.direction==='below'?value<=r.target:value>=r.target)
  return {r,i,h,value,change,signal,hit}
 }
 function cash(v){return v==null?'—':money(v)}
@@ -46,11 +51,12 @@ function curve(rows,portfolio){
  if(horizon)ds.add(start)
  for(const {r,h} of rows){
   if(portfolio&&r.date>=start)ds.add(r.date)
+  if(r.added&&r.added>=start)ds.add(r.added)
   for(const e of h)if(e.day>=start)ds.add(e.day)
  }
- if(rows.some(t=>t.h.length))ds.add(date(0))
+ if(rows.some(t=>t.value!=null))ds.add(date(0))
  return [...ds].sort().flatMap(d=>{
-  const vals=rows.filter(t=>!portfolio||t.r.date<=d).map(t=>quote(t.h,d)).filter(v=>v!=null)
+  const vals=rows.filter(t=>!portfolio||t.r.date<=d).map(t=>valuation(t.r,t.h,d)).filter(v=>v!=null)
   return vals.length?[{d,v:vals.reduce((a,b)=>a+b,0)}]:[]
  })
 }
@@ -69,13 +75,12 @@ function portfolio(){
  }
  const movers=stock.filter(t=>t.change!=null&&t.change!==0).sort((a,b)=>b.change-a.change)
  const main=$('main')
- main.innerHTML='<div class="row title"><h1>Portfolio</h1><div class="group"><button onclick="ebayPanel()">eBay</button><button onclick="settings()">'+(personal?'Personal':'Demo data')+'</button><button class="primary" onclick="newEntry()">+ Add</button></div></div>'+
- '<div class="grid"><section class="panel quote"><small>Estimated market value · '+priced.length+' of '+stock.length+' priced</small><div class="big">'+(priced.length?cash(total):'—')+'</div>'+ (basis.length?signed(delta)+' &nbsp; '+signed(cost?100*delta/cost:null,true)+' <small> vs. cost</small>':'<small>Track sales for cards in inventory</small>')+plotPrices(history)+rangeBar('render()')+'<small>Current holdings since acquisition · Unpriced cards excluded · Last known estimates carry forward.</small></section>'+
- '<section class="panel quote"><h2>Holdings</h2><div class="stats">'+metricBox('Known cost',cash(sum(stock.filter(t=>!t.r.unknown),t=>t.r.cost)))+metricBox('Unrealized',signed(basis.length?delta:null))+metricBox('Sale profit · all time',signed(sum(data.filter(r=>r.type===1),net)))+metricBox('Listed',stock.filter(t=>t.r.status==='Listed').length+' / '+stock.length)+metricBox('Stale prices',priced.filter(t=>t.signal==='Stale').length)+metricBox('Targets met',alerts.length)+'</div><small>Unrealized gain includes only cards with a value and known cost.</small><button class="primary wide" onclick="go(4)">Open market →</button></section></div>'+
- '<div class="row shortcut"><button onclick="gradeOpen()">Grade review</button><button onclick="go(3)">Expenses</button><button onclick="settings()">Backups</button></div>'+
+ main.innerHTML='<div class="row title"><h1>Portfolio</h1><div class="group"><button onclick="ebayPanel()">eBay</button>'+(personal?'':'<button onclick="settings()">Demo</button>')+'<button class="primary" onclick="newEntry()">+ Add</button></div></div>'+
+ '<div class="grid"><section class="panel quote"><small>Estimated market value · '+priced.length+' of '+stock.length+' priced</small><div class="big">'+(priced.length?cash(total):'—')+'</div>'+ (basis.length?signed(delta)+' &nbsp; '+signed(cost?100*delta/cost:null,true)+' <small> vs. cost</small>':'<small>Track sales for cards in inventory</small>')+plotPrices(history)+rangeBar('render()')+'<small>Last recorded estimates · Unpriced cards excluded.</small></section>'+
+ '<section class="panel quote"><div class="row"><h2>Inventory</h2><button class="link" onclick="go(2)">View all →</button></div><div class="stats">'+metricBox('Cards',stock.length)+metricBox('Listed',stock.filter(t=>t.r.status==='Listed').length)+metricBox('Known cost',cash(sum(stock.filter(t=>!t.r.unknown),t=>t.r.cost)))+metricBox('Unrealized',signed(basis.length?delta:null))+'</div><button class="primary wide" onclick="go(2)">Manage inventory</button></section></div>'+
  (alerts.length?'<section class="panel quote"><h2>Price alerts</h2>'+priceRows(alerts)+'</section>':'')+
- '<div class="grid"><section class="panel quote"><div class="row"><h2>Movers</h2><small>'+(horizon?horizon+' days':'All history')+'</small></div>'+(movers.length?priceRows([...movers.filter(x=>x.change>0).slice(0,3),...movers.filter(x=>x.change<0).reverse().slice(0,3)]):'<p>Two price dates spanning the selected period are needed.</p>')+'</section>'+
- '<section class="panel quote"><div class="row"><h2>Allocation</h2><select aria-label="Group by" onchange="allocation=this.value;render()">'+['Sport','Player','Team','Brand'].map(s=>'<option '+(s===allocation?'selected':'')+'>'+s+'</option>').join('')+'</select></div>'+([...groups].sort((a,b)=>b[1]-a[1]).map(([k,v])=>'<div class="allocation"><div class="row"><b>'+esc(k)+'</b><small>'+Math.round(100*v/total)+'%</small></div><div style="width:'+100*v/total+'%"></div></div>').join('')||'<p>Priced inventory will appear here.</p>')+'</section></div>'
+ '<details class="panel quote"><summary>Movers &amp; allocation</summary><div class="grid"><section class="panel quote"><div class="row"><h2>Movers</h2><small>'+(horizon?horizon+' days':'All history')+'</small></div>'+(movers.length?priceRows([...movers.filter(x=>x.change>0).slice(0,3),...movers.filter(x=>x.change<0).reverse().slice(0,3)]):'<p>Two price dates spanning the selected period are needed.</p>')+'</section>'+
+ '<section class="panel quote"><div class="row"><h2>Allocation</h2><select aria-label="Group by" onchange="allocation=this.value;render()">'+['Sport','Player','Team','Brand'].map(s=>'<option '+(s===allocation?'selected':'')+'>'+s+'</option>').join('')+'</select></div>'+([...groups].sort((a,b)=>b[1]-a[1]).map(([k,v])=>'<div class="allocation"><div class="row"><b>'+esc(k)+'</b><small>'+Math.round(100*v/total)+'%</small></div><div style="width:'+100*v/total+'%"></div></div>').join('')||'<p>Priced inventory will appear here.</p>')+'</section></div></details>'
  scrub(main,history)
 }
 function marketPage(){
@@ -98,6 +103,8 @@ function watchNew(){
 function safeSource(url){try{const u=new URL(url);return u.protocol==='https:'?u.href:''}catch{return ''}}
 function updateTrack(i,patch){
  const rows=data.slice();rows[i]={...rows[i],...patch}
+ const r=rows[i]
+ if(patch.comps&&r.type===2&&r.entryValue==null&&r.added===date(0)&&r.entryGrade===gradeOf(r))r.entryValue=quote(historyOf(r),r.added)
  if(save(rows))priceCard(i)
 }
 function addSales(i,entries){
@@ -114,13 +121,15 @@ function priceCard(i){
  const identity=[r.name,r.note].join(' ').trim()
  const num=(id,label,v='')=>'<label>'+label+'<input name="'+id+'" type="number" step=".01" min="0" max="99999999" value="'+esc(v)+'"></label>'
  const action='priceCard('+i+')'
- modal('Price tracker','<section class="tracker"><h2>'+esc(r.name)+'</h2><small>'+esc(r.note)+'</small><div class="range">'+['raw','8','9','10'].map(x=>'<button class="'+(x===g?'chosen':'')+'" data-tier="'+x+'">'+gradeLabel(x)+'</button>').join('')+'</div><small>Selected grade sets the tracked value · '+signal+' evidence</small><div class="big">'+cash(value)+'</div>'+signed(change,true)+' <small>period change '+(t.hit?' · Target reached':'')+'</small>'+plotPrices(pts)+rangeBar(action)+
+ modal('Price tracker','<section class="tracker"><h2>'+esc(r.name)+'</h2><small>'+esc(r.note)+'</small><div class="range">'+['raw','7','8','9','10'].map(x=>'<button class="'+(x===g?'chosen':'')+'" data-tier="'+x+'">'+gradeLabel(x)+'</button>').join('')+'</div><small>Selected grade sets the tracked value · '+signal+' evidence</small><div class="big">'+cash(value)+'</div>'+signed(change,true)+' <small>period change '+(t.hit?' · Target reached':'')+'</small>'+plotPrices(pts)+rangeBar(action)+
+ '<details><summary>Price details &amp; grades</summary>'+
  '<div class="stats">'+metricBox('Last sale',cash(h[0]?.cents))+metricBox('Sold date',h[0]?.day||'—')+metricBox('30D low / high',recent.length?cash(Math.min(...recent))+' / '+cash(Math.max(...recent)):'—')+metricBox('30D sales logged',recent.length)+metricBox('Gain vs cost',signed(value&&!r.unknown?value-r.cost:null))+metricBox('Return',signed(value&&r.cost&&!r.unknown?100*(value/r.cost-1):null,true))+'</div>'+
  '<small>Median of up to five confirmed sales within 90 days of the latest sale. Evidence counts in the last 90 days: high 5+, medium 3–4, low 1–2. Older estimates are stale.</small>'+
- '<div class="stats">'+['raw','8','9','10'].map(x=>metricBox(gradeLabel(x),cash(quote(historyOf({...r,trackGrade:x}),date(0))))).join('')+'</div>'+
+ '<div class="stats">'+['raw','7','8','9','10'].map(x=>metricBox(gradeLabel(x),cash(quote(historyOf({...r,trackGrade:x}),date(0))))).join('')+'</div>'+
+ '</details>'+
  '<a class="eb" target="_blank" rel="noreferrer" href="'+esc(sold(identity+(g==='raw'?' -PSA -BGS -SGC':' PSA '+g)))+'">Check eBay sold items ↗</a>'+
  '<details id="aiMarket"><summary>Find sales with AI</summary><form id="discover"><label>Exact identity sent to OpenAI<input name="identity" maxlength="300" required value="'+esc(identity)+'"></label><label>SellerHQ passcode<input type="password" name="pass" required autocomplete="off"></label><small>Uses paid API web search. Verify each match before saving.</small><button class="primary">Search all grades</button></form><div id="foundSales" role="status"></div></details>'+
- '<details open><summary>Log a confirmed sale</summary><form id="recordComp"><div class="pair"><label>Sold on<input type="date" required max="'+date(0)+'" value="'+date(0)+'" name="day"></label>'+num('usd',gradeLabel(g)+' price ($)')+'</div><label>Source link (optional)<input type="url" name="url" placeholder="https://" maxlength="1000"></label><button class="primary">Add sale to history</button></form></details>'+
+ '<details><summary>Log a confirmed sale</summary><form id="recordComp"><div class="pair"><label>Sold on<input type="date" required max="'+date(0)+'" value="'+date(0)+'" name="day"></label>'+num('usd',gradeLabel(g)+' price ($)')+'</div><label>Source link (optional)<input type="url" name="url" placeholder="https://" maxlength="1000"></label><button class="primary">Add sale to history</button></form></details>'+
  '<details><summary>Target, costs & allocation</summary><form id="trackEdit"><div class="pair">'+num('target','Price alert ($)',r.target?r.target/100:'')+'<label>Notify in app<select name="direction"><option value="above">At or above</option><option value="below" '+(r.direction==='below'?'selected':'')+'>At or below</option></select></label>'+num('rate','Fees (%)',r.rate??0)+num('shipEst','Shipping ($)',r.shipEst??0)+'</div><p id="netEstimate"></p><div class="pair">'+['sport','team','player','brand'].map(k=>'<label>'+k[0].toUpperCase()+k.slice(1)+'<input name="'+k+'" maxlength="60" value="'+esc(r[k]||'')+'"></label>').join('')+'</div><button class="primary">Save settings</button></form></details>'+
  '<details><summary>Sales history · '+h.length+'</summary>'+h.map((x,j)=>'<div class="row history"><span>'+esc(x.day)+' · '+cash(x.cents)+(safeSource(x.url)?' <a target="_blank" rel="noreferrer" href="'+esc(safeSource(x.url))+'">Source ↗</a>':'')+'</span><button data-remove="'+j+'">Remove</button></div>').join('')+'</details>'+
  (r.type===4?'<button class="wide" id="bought">Move to inventory</button><button class="wide" id="unwatch">Remove from watchlist</button>':'<button class="wide" onclick="openItem('+i+')">Inventory details</button><button class="wide" onclick="gradeOpen('+i+')">AI grade review</button>')+'</section>')
